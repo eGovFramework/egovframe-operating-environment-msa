@@ -257,6 +257,17 @@ cd k8s-deploy/scripts/setup
 - 인프라 서비스 설치 (Gateway, RabbitMQ)
 - 애플리케이션 서비스 배포 (EgovMain, EgovBoard, EgovLogin, EgovAuthor, EgovMobileId, EgovQuestionnaire, EgovCmmnCode, EgovSearch)
 
+#### EgovHello 롤링 교체
+
+정상 파드는 종료 요청 후 5초 동안 인그레스가 전송 대상을 갱신할 시간을 두고, 처리 중인 요청을 마친 뒤 종료합니다. 파드의 전체 종료 유예 시간은 45초입니다. 클러스터에서 `preStop.sleep`을 지원하는지 확인하고, 실제 경로 전파 시간과 요청 처리 시간에 맞춰 조정하세요.
+
+**기존 배포에 처음 적용할 때** 이미 실행 중인 파드에는 새 종료 설정이 적용되지 않습니다. 요청을 중단할 수 없다면 다음 순서로 전환하세요.
+
+1. 기존 파드와 선택자가 겹치지 않는 임시 Deployment에 같은 버전의 정상 파드를 준비합니다.
+2. `egov-hello` Service의 선택자를 임시 파드로 변경합니다. 인그레스 프록시에서 임시 파드만 정상 대상으로 보이고 실제 요청이 성공하는지 확인합니다.
+3. Service 선택자를 유지한 채 원래 Deployment만 갱신합니다. 새 파드가 모두 준비되면 Service 선택자를 원래 값으로 복원합니다.
+4. 인그레스에서 새 파드로 요청이 전달되고 임시 파드에 남은 요청이 없는지 확인한 뒤 임시 Deployment를 삭제합니다.
+
 ### 5. 서비스 접근
 
 1. Gateway 서비스 접근 정보 확인

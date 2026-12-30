@@ -15,13 +15,22 @@ spec:
         variant: normal
         version: "v4.3.0"
     spec:
+      # 경로 전파 대기와 Spring 요청 처리, 사이드카 종료 시간을 포함합니다.
+      terminationGracePeriodSeconds: 45
       containers:
       - name: egov-hello
         image: egovframe/egovhello:4.3.0.k8s
         imagePullPolicy: Always #IfNotPresent : Downloads the image only if it does not exist on the node
         ports:
         - containerPort: 80
+        lifecycle:
+          preStop:
+            # 인그레스에 파드 제외가 전파되는 동안 요청을 받습니다.
+            sleep:
+              seconds: 5
         env:
+        - name: SERVER_SHUTDOWN
+          value: "graceful"
         - name: SPRING_PROFILES_ACTIVE
           value: "k8s"
         - name: SERVER_PORT
