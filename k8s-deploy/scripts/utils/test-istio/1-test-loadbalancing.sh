@@ -8,10 +8,11 @@ NC='\033[0m' # No Color
 
 configure_gateway_service() {
     echo -e "${GREEN}Applying Gateway Service Configuration${NC}"
-    kubectl apply -f ../../../manifests/istio-system/gateway.yaml
-    kubectl apply -f ../../../manifests/istio-system/gateway-service.yaml
-    kubectl apply -f ../../../manifests/egov-app/virtual-services.yaml
-    kubectl apply -f ../../../manifests/egov-app/destination-rules.yaml
+    local dir
+    dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || return 1
+    kubectl apply -f "$dir/../../../manifests/istio-system/gateway.yaml" || return 1
+    kubectl apply -f "$dir/../../../manifests/istio-system/gateway-service.yaml" || return 1
+    bash "$dir/apply-hello-route.sh" || return 1
     echo -e "${GREEN}Gateway Service configuration applied successfully${NC}"
 }
 
@@ -48,7 +49,7 @@ test_endpoint() {
 echo -e "${GREEN}Starting Load Balancing and Port Forward Test...${NC}"
 
 # 0. Gateway Service 설정 적용
-configure_gateway_service
+configure_gateway_service || exit 1
 
 # 1. Istio Ingress Gateway 상태 확인
 echo -e "\n${GREEN}1. Checking Istio Ingress Gateway Status${NC}"

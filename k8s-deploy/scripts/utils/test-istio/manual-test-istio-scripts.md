@@ -10,12 +10,13 @@
 ### 1‑1 Gateway 및 라우팅 설정 적용
 
 ```bash
-# Gateway 및 라우팅 설정 적용
-kubectl apply -f ../../../manifests/istio-system/gateway.yaml
-kubectl apply -f ../../../manifests/istio-system/gateway-service.yaml
-kubectl apply -f ../../../manifests/egov-app/virtual-services.yaml
-kubectl apply -f ../../../manifests/egov-app/destination-rules.yaml
+# egov-hello Deployment와 Service를 먼저 배포하세요.
+kubectl apply -f ../../../manifests/istio-system/gateway.yaml &&
+kubectl apply -f ../../../manifests/istio-system/gateway-service.yaml &&
+bash ./apply-hello-route.sh
 ```
+
+`kubectl`, `istioctl`, `jq`가 필요합니다. 정상 버전의 배포 완료를 최대 300초, 준비된 정상 파드의 EndpointSlice 반영을 최대 30초 기다립니다. 오류 시험용 파드만 준비된 경우에는 경로를 열지 않습니다. 적용 후 인그레스 프록시에서 경로를 최대 30초 동안 확인합니다. 실패하면 파드·EndpointSlice·경로 상태를 확인한 뒤 1‑1부터 다시 실행하세요. 기존 경로는 삭제하지 않습니다.
 
 ### 1‑2 상태 확인
 
@@ -71,9 +72,8 @@ kubectl wait --for=condition=Ready pods -l 'app=egov-hello,variant=error' -n ego
 ### 2‑2 VirtualService / DestinationRule 적용
 
 ```bash
-kubectl apply -f ../../../manifests/egov-app/virtual-services.yaml
-kubectl apply -f ../../../manifests/egov-app/destination-rules.yaml
-kubectl apply -f ../../../manifests/istio-system/gateway-service.yaml
+kubectl apply -f ../../../manifests/istio-system/gateway-service.yaml &&
+bash ./apply-hello-route.sh
 ```
 
 ### 2‑3 Circuit Breaker 동작 확인

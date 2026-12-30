@@ -291,10 +291,9 @@ kubectl apply -f k8s-deploy/manifests/egov-istio/config.yaml
 # OpenTelemetry 설정 적용
 kubectl apply -f k8s-deploy/manifests/egov-istio/telemetry.yaml
 
-# Gateway 및 VirtualService 적용
-kubectl apply -f k8s-deploy/manifests/istio-system/gateway.yaml
-kubectl apply -f k8s-deploy/manifests/egov-app/virtual-services.yaml
-kubectl apply -f k8s-deploy/manifests/egov-app/destination-rules.yaml
+# egov-hello 배포 후 정상 파드가 Service에 연결되면 경로 공개 및 확인(istioctl, jq 필요)
+kubectl apply -f k8s-deploy/manifests/istio-system/gateway.yaml &&
+bash k8s-deploy/scripts/utils/test-istio/apply-hello-route.sh
 ```
 
 ## 8. 운영 및 모니터링
