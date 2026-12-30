@@ -49,6 +49,7 @@ otel:
   exporter:
     otlp:
       endpoint: http://otel-collector.egov-monitoring.svc.cluster.local:4317
+      protocol: grpc
   service:
     name: ${spring.application.name}
   traces:
