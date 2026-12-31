@@ -257,6 +257,54 @@ cd k8s-deploy/scripts/setup
 - 인프라 서비스 설치 (Gateway, RabbitMQ)
 - 애플리케이션 서비스 배포 (EgovMain, EgovBoard, EgovLogin, EgovAuthor, EgovMobileId, EgovQuestionnaire, EgovCmmnCode, EgovSearch)
 
+#### EgovHello 롤링 교체
+
+일반 롤링 교체나 `kubectl delete pod <파드명>`으로 정상 파드의 종료를 요청하면 다음 순서로 요청을 마칩니다.
+
+1. `preStop.sleep` 90초 동안 인그레스에 남아 있는 이전 주소로도 요청을 받습니다. 이 파드의 Istio `drainDuration`을 100초로 지정해 주소 전파 대기 중에 프록시 수신이 먼저 끝나지 않도록 합니다.
+2. Spring이 새 요청 수락을 중단하고 처리 중인 요청을 기다립니다. 종료 단계별 제한은 120초입니다. 주소 전파 대기 막바지에 시작한 요청에도 처리 시간이 필요합니다.
+3. 앱이 종료된 뒤 네이티브 사이드카가 종료됩니다. 파드 전체 유예는 전파 대기 90초, 요청 처리 120초, 정리 여유 15초를 합쳐 225초입니다. 요청이 없어도 기존 파드는 최소 90초간 자원을 사용하므로 교체 시 여유 용량을 확보하세요.
+
+- 배포 전 클러스터의 `preStop.sleep`과 `SidecarContainers` 지원 여부를 확인하세요. Istio 자동 주입 후 `kubectl -n egov-app get pod <파드명> -o yaml`에서 `istio-proxy`가 `initContainers`에 있고 `restartPolicy: Always`인지 확인하세요. 일반 컨테이너로 주입되면 앱보다 먼저 종료될 수 있습니다.
+- 전파가 90초보다 늦거나 요청 및 정리가 종료 제한을 넘으면 연결이 끊길 수 있습니다. 실제 전파 시간과 최장 요청에 맞춰 프록시, 앱, 파드의 대기 시간을 함께 조정하세요. Istiod 장애 중에는 계획 교체를 보류하세요. 유예를 단축하거나 `--force --grace-period=0`으로 강제 삭제하면 진행 중인 요청을 보호할 수 없습니다.
+
+**기존 배포에 처음 적용할 때** 이미 실행 중인 파드에는 새 종료 설정이 적용되지 않습니다. 기존 Service의 선택자를 바꾸면 인그레스에 이전 주소가 남은 동안 기존 파드의 프록시에서 해당 서비스가 사라져 503이 발생할 수 있습니다. 기존 Service를 유지하고 별도 Service로 인그레스 경로만 전환하세요.
+
+아래 예시는 `k8s-deploy` 디렉터리에서 기본 `/a/b/c/hello` 경로와 `cluster.local`을 사용하는 경우입니다. `kubectl`, `istioctl` 1.25, `jq`와 임시 복제본을 위한 용량이 필요합니다. 오류 주입 시험과 경로 재적용을 중지하세요. Service나 NodePort로 직접 오는 요청은 이 전환을 따르지 않으므로 별도로 중단하거나 우회하세요.
+
+1. Istiod와 인그레스가 정상일 때 기존 버전의 임시 Deployment와 내부 전용 Service를 만듭니다. 임시 이름이 이미 사용 중이면 중단하세요.
+
+    ```bash
+    kubectl -n egov-app get deployment egov-hello -o json |
+      jq --arg name egov-hello-stage '{
+        apiVersion, kind, metadata: {name: $name},
+        spec: {replicas: .spec.replicas, selector: {matchLabels: {app: $name}},
+               template: (.spec.template | .metadata.labels.app = $name)}
+      }' | kubectl -n egov-app create -f -
+    kubectl -n egov-app create service clusterip egov-hello-stage --tcp=80:80
+    ```
+
+2. 다음 명령으로 임시 경로를 선택합니다. 스크립트는 모든 인그레스의 동기화와 대상 파드 주소를 확인한 뒤 `VirtualService`의 목적지만 변경하고, 각 인그레스에 경로가 반영됐는지 확인합니다.
+
+    ```bash
+    bash scripts/utils/test-istio/switch-hello-route.sh egov-hello-stage
+    ```
+
+3. 실제 인그레스 요청이 성공하고 기존 파드에서 처리 중인 요청이 모두 끝난 뒤 원래 Deployment를 갱신합니다. 새 파드가 준비되면 같은 방식으로 원래 경로를 복원합니다.
+
+    ```bash
+    kubectl apply -f manifests/egov-app/egov-hello-deployment.yaml
+    bash scripts/utils/test-istio/switch-hello-route.sh egov-hello
+    ```
+
+4. 원래 경로의 정상 응답과 임시 파드의 요청 처리 완료를 확인한 뒤에만 이번에 만든 임시 자원을 삭제합니다.
+
+    ```bash
+    kubectl -n egov-app delete deployment/egov-hello-stage service/egov-hello-stage
+    ```
+
+**중단·복구:** Istiod 장애 중에는 전환을 보류하세요. 명령이 실패하면 경로가 일부에만 반영됐을 수 있습니다. 두 Service와 파드를 유지한 채 원인을 확인하고, 복구 후 같은 명령을 다시 실행하세요. 되돌릴 때도 준비된 쪽의 이름을 지정하고 실제 응답을 확인하세요. 스크립트는 파드를 삭제하거나 처리 중인 요청의 완료를 판정하지 않습니다.
+
 ### 5. 서비스 접근
 
 1. Gateway 서비스 접근 정보 확인
