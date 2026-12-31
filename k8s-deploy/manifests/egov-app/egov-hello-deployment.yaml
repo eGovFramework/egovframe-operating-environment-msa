@@ -13,13 +13,16 @@ spec:
       annotations:
         # 앱이 요청을 마친 뒤에 프록시를 종료합니다.
         sidecar.istio.io/nativeSidecar: "true"
+        # 주소 전파를 기다리는 동안 Envoy의 수신 리스너도 유지합니다.
+        proxy.istio.io/config: |
+          drainDuration: 100s
       labels:
         app: egov-hello
         variant: normal
         version: "v4.3.0"
     spec:
-      # 주소 전파 35초 + Spring 요청 처리 60초 + 종료 여유 10초
-      terminationGracePeriodSeconds: 105
+      # 주소 전파 90초 + Spring 요청 처리 120초 + 종료 여유 15초
+      terminationGracePeriodSeconds: 225
       containers:
       - name: egov-hello
         image: egovframe/egovhello:4.3.0.k8s
@@ -30,12 +33,12 @@ spec:
           preStop:
             # 인그레스에 파드 제외가 전파되는 동안 요청을 받습니다.
             sleep:
-              seconds: 35
+              seconds: 90
         env:
         - name: SERVER_SHUTDOWN
           value: "graceful"
         - name: SPRING_LIFECYCLE_TIMEOUT_PER_SHUTDOWN_PHASE
-          value: "60s"
+          value: "120s"
         - name: SPRING_PROFILES_ACTIVE
           value: "k8s"
         - name: SERVER_PORT
