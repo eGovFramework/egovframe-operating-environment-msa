@@ -10,13 +10,16 @@ spec:
       app: egov-hello
   template:
     metadata:
+      annotations:
+        # 앱이 요청을 마친 뒤에 프록시를 종료합니다.
+        sidecar.istio.io/nativeSidecar: "true"
       labels:
         app: egov-hello
         variant: normal
         version: "v4.3.0"
     spec:
-      # 경로 전파 대기와 Spring 요청 처리, 사이드카 종료 시간을 포함합니다.
-      terminationGracePeriodSeconds: 45
+      # 주소 전파 35초 + Spring 요청 처리 60초 + 종료 여유 10초
+      terminationGracePeriodSeconds: 105
       containers:
       - name: egov-hello
         image: egovframe/egovhello:4.3.0.k8s
@@ -27,10 +30,12 @@ spec:
           preStop:
             # 인그레스에 파드 제외가 전파되는 동안 요청을 받습니다.
             sleep:
-              seconds: 5
+              seconds: 35
         env:
         - name: SERVER_SHUTDOWN
           value: "graceful"
+        - name: SPRING_LIFECYCLE_TIMEOUT_PER_SHUTDOWN_PHASE
+          value: "60s"
         - name: SPRING_PROFILES_ACTIVE
           value: "k8s"
         - name: SERVER_PORT
